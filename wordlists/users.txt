@@ -1,5 +1,4 @@
 user
-admin
 msfadmin
+admin
 root
-service

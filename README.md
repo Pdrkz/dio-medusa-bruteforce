@@ -1,205 +1,123 @@
-# 🔐 Ataques de Força Bruta com Medusa e Kali Linux
+# 🔐 Ataque de Força Bruta com Medusa e Kali Linux
 
-Projeto desenvolvido como desafio prático do **Bootcamp de Cibersegurança — DIO**, com o objetivo de simular ataques de força bruta em ambiente controlado e exercitar medidas de prevenção.
+Este é um projeto prático feito para o bootcamp de **Introdução à Cibersegurança** da [DIO](https://web.dio.me/). O objetivo foi simular, em um ambiente totalmente controlado, como funciona um ataque de força bruta contra senhas — e entender, na prática, por que esse tipo de ataque funciona e como se proteger dele.
 
-> ⚠️ **Aviso legal:** todos os testes foram realizados em um laboratório isolado (rede host-only), contra máquinas intencionalmente vulneráveis (Metasploitable 2 e DVWA) criadas para fins educacionais. Realizar ataques de força bruta contra sistemas sem autorização explícita é crime (Lei 12.737/2012 e Art. 154-A do Código Penal brasileiro). Use este material apenas em ambientes próprios ou com autorização formal.
+> ⚠️ **Aviso:** todos os testes foram feitos em um laboratório isolado (rede *host-only* no VirtualBox), usando máquinas criadas de propósito para prática de segurança (Metasploitable 2 e DVWA). Nunca tente esse tipo de ataque em sistemas que não sejam seus ou sem autorização — isso é crime.
 
-## 📑 Sumário
+## 🧪 O que foi feito
 
-1. [Objetivos](#-objetivos)
-2. [Arquitetura do Laboratório](#-arquitetura-do-laboratório)
-3. [Configuração do Ambiente](#-configuração-do-ambiente)
-4. [Reconhecimento](#-reconhecimento)
-5. [Cenário 1 — Força Bruta em FTP](#-cenário-1--força-bruta-em-ftp)
-6. [Cenário 2 — Força Bruta no DVWA (HTTP)](#-cenário-2--força-bruta-no-dvwa-http)
-7. [Cenário 3 — Password Spraying em SMB](#-cenário-3--password-spraying-em-smb)
-8. [Resumo dos Resultados](#-resumo-dos-resultados)
-9. [Mitigações e Boas Práticas](#-mitigações-e-boas-práticas)
-10. [Lições Aprendidas](#-lições-aprendidas)
-11. [Estrutura do Repositório](#-estrutura-do-repositório)
-12. [Referências](#-referências)
+Usei duas máquinas virtuais no VirtualBox, ligadas por uma rede interna (host-only), sem acesso à internet:
 
----
+- **Kali Linux** → a máquina "atacante", com as ferramentas de teste (Nmap, Medusa).
+- **Metasploitable 2** → a máquina "alvo", de propósito vulnerável, rodando serviços como FTP e um ambiente web (DVWA).
 
-## 🎯 Objetivos
+A partir daí, segui 4 passos:
 
-- Compreender na prática como funcionam ataques de força bruta (dicionário e password spraying) em diferentes serviços: FTP, aplicação web (DVWA) e SMB.
-- Utilizar o **Medusa** no **Kali Linux** para auditoria de segurança em ambiente de laboratório.
-- Enumerar usuários e serviços com **Nmap** e **enum4linux**.
-- Documentar todo o processo de forma clara, com comandos, evidências e análise de resultados.
-- Propor medidas de mitigação para cada vetor explorado.
+1. Escanear o alvo com **Nmap** para ver quais portas e serviços estavam abertos.
+2. Criar listas simples de usuários e senhas.
+3. Usar o **Medusa** para tentar descobrir a senha do serviço **FTP**.
+4. Usar o **Medusa** novamente, agora contra o formulário de login do **DVWA** (uma aplicação web vulnerável), para testar força bruta em um serviço web.
 
-## 🏗 Arquitetura do Laboratório
+## 1️⃣ Escaneamento com Nmap e primeiro contato com o FTP
 
-| Máquina | Função | IP (rede host-only) |
-|---|---|---|
-| Kali Linux | Atacante — Medusa, Nmap, enum4linux | 192.168.56.101 |
-| Metasploitable 2 | Alvo — FTP, SMB | 192.168.56.102 |
-| DVWA (sobre Metasploitable 2 ou VM própria) | Alvo — aplicação web vulnerável | 192.168.56.102 |
+![Nmap scan e conexão FTP](images/01-nmap-scan-e-conexao-ftp.jpg)
 
-As duas VMs foram configuradas no **VirtualBox** em **rede interna (host-only)**, isolando o laboratório da rede local e da internet.
-
-## ⚙️ Configuração do Ambiente
-
-1. Criação de uma rede *Host-only* no VirtualBox (ex.: `vboxnet0`).
-2. VM **Kali Linux** com adaptador de rede em modo *Host-only*.
-3. VM **Metasploitable 2** com adaptador de rede em modo *Host-only*.
-4. Verificação de conectividade entre as VMs:
+Usei o Nmap para escanear as portas abertas da máquina Metasploitable 2:
 
 ```bash
-ping 192.168.56.102
+nmap -sV -p 21,22,80,445,139 192.168.56.101
 ```
 
-5. Instalação/verificação das ferramentas no Kali:
+O resultado mostrou vários serviços abertos, entre eles o **FTP (porta 21)**. Em seguida, tentei me conectar manualmente a esse serviço FTP, e a conexão foi aceita com sucesso — porém, ainda sem usuário e senha, então não tinha acesso de fato. Isso confirmou que o serviço estava ativo e era um bom alvo para o próximo passo: o ataque de força bruta.
+
+## 2️⃣ Criando as wordlists e atacando o FTP com Medusa
+
+![Ataque de força bruta no FTP com Medusa](images/02-medusa-ataque-ftp.jpg)
+
+Criei duas listas simples, direto no terminal, com o comando `echo`: uma de possíveis usuários ([`wordlists/users.txt`](wordlists/users.txt)) e outra de possíveis senhas ([`wordlists/pass.txt`](wordlists/pass.txt)).
+
+Depois usei o **Medusa** para testar todas as combinações possíveis entre essas duas listas contra o serviço FTP:
 
 ```bash
-sudo apt update
-sudo apt install medusa nmap enum4linux smbclient -y
+medusa -h 192.168.56.101 -U users.txt -P pass.txt -M ftp -t 6
 ```
 
-## 🔍 Reconhecimento
+O que cada opção faz:
 
-Varredura de portas e serviços no alvo:
+- `-h` → endereço IP do alvo
+- `-U` → arquivo com a lista de usuários
+- `-P` → arquivo com a lista de senhas
+- `-M` → qual serviço será atacado (nesse caso, `ftp`)
+- `-t` → quantidade de tentativas em paralelo (threads), para o teste ser mais rápido
+
+O Medusa foi testando usuário por usuário, senha por senha, até encontrar uma combinação válida:
+
+```
+ACCOUNT FOUND: [ftp] Host: 192.168.56.101 User: msfadmin Password: msfadmin [SUCCESS]
+```
+
+Ou seja: o usuário **msfadmin** com a senha **msfadmin** — uma senha bem fraca, igual ao nome do usuário.
+
+## 3️⃣ Confirmando o acesso ao FTP
+
+![Acesso ao FTP confirmado](images/03-acesso-ftp-confirmado.jpg)
+
+Para ter certeza de que a credencial encontrada realmente funcionava, me conectei de novo ao FTP, agora digitando o usuário e a senha descobertos:
 
 ```bash
-nmap -sV -p 21,22,80,139,445 192.168.56.102
+ftp 192.168.56.101
 ```
 
-Enumeração de usuários e compartilhamentos SMB:
+E o servidor respondeu com `230 Login successful`, confirmando que o acesso foi obtido com sucesso através do ataque de força bruta.
+
+## 4️⃣ Força bruta em um formulário web (DVWA)
+
+![Ataque de força bruta no DVWA com Medusa](images/04-medusa-ataque-dvwa.jpg)
+
+O DVWA (*Damn Vulnerable Web Application*) é uma aplicação web feita de propósito com falhas de segurança, para treino. Ela tem uma página de login comum, com campos de usuário e senha.
+
+Usei o Medusa de novo, mas dessa vez contra o módulo **HTTP**, usando as mesmas listas de usuários e senhas:
 
 ```bash
-enum4linux -a 192.168.56.102 | tee scripts/enum4linux_output.txt
+medusa -h 192.168.56.101 -U users.txt -P pass.txt -M http -m PAGE:'/dvwa/login.php' -m FORM:'username=USER&password=PASS&Login=Login' -m 'FAIL=Login failed'
 ```
 
-Script equivalente: [`scripts/recon.sh`](scripts/recon.sh)
+O que cada parte faz:
 
-## 🧨 Cenário 1 — Força Bruta em FTP
+- `-M http` → indica que o alvo agora é uma aplicação web (e não mais o FTP)
+- `-m PAGE` → o caminho da página de login no servidor
+- `-m FORM` → o corpo da requisição enviada no login, com os nomes dos campos do formulário (`username`, `password`, `Login`)
+- `-m FAIL` → o texto que aparece na página quando o login falha (`Login failed`); é assim que o Medusa sabe diferenciar uma tentativa que deu certo de uma que falhou
 
-**Wordlists:** [`wordlists/users.txt`](wordlists/users.txt) e [`wordlists/passwords.txt`](wordlists/passwords.txt)
+**Observação importante:** nesse teste, o Medusa retornou `ACCOUNT FOUND` para quase todas as combinações testadas. Isso é um sinal de que o texto configurado em `FAIL` pode não ter batido exatamente com a resposta real do DVWA, gerando *falsos positivos* (o Medusa "achando" que deu certo quando não deu). Isso virou um aprendizado importante: **todo resultado de uma ferramenta automatizada precisa ser validado manualmente**, tentando o login de verdade na tela do DVWA antes de confiar no resultado.
 
-```bash
-medusa -h 192.168.56.102 \
-  -U wordlists/users.txt \
-  -P wordlists/passwords.txt \
-  -M ftp \
-  -t 6
-```
+## 📚 O que eu aprendi com esse projeto
 
-| Flag | Significado |
-|---|---|
-| `-h` | Host de destino |
-| `-U` | Wordlist de usuários |
-| `-P` | Wordlist de senhas |
-| `-M` | Módulo do serviço (ftp) |
-| `-t` | Threads simultâneas |
+- Senhas fracas (iguais ao nome do usuário, ou muito simples) são descobertas muito rápido por ferramentas automatizadas.
+- Um ataque de força bruta só precisa de duas coisas: uma lista de usuários e uma lista de senhas — não precisa ser nada sofisticado para funcionar contra um alvo mal configurado.
+- O mesmo tipo de ataque pode ser usado contra serviços bem diferentes (FTP, formulário web), só muda o "módulo" usado na ferramenta.
+- Resultado de ferramenta automatizada não é verdade absoluta: é preciso confirmar manualmente antes de considerar um achado como válido.
 
-Script equivalente: [`scripts/ftp-bruteforce.sh`](scripts/ftp-bruteforce.sh)
+## 🛡️ Como se proteger desse tipo de ataque
 
-📸 *Evidência: `images/01-medusa-ftp-resultado.png`*
+- Nunca usar senhas fracas ou óbvias (como `123456`, `password`, ou a senha igual ao usuário).
+- Ativar **bloqueio de conta** após algumas tentativas de login erradas.
+- Usar **autenticação em duas etapas (2FA/MFA)** sempre que possível.
+- Evitar deixar serviços como FTP expostos sem necessidade; preferir alternativas mais seguras (como SFTP).
+- Monitorar e registrar tentativas de login falhas, para perceber um ataque em andamento.
 
-**Resultado:** credencial válida localizada e validada com login manual via `ftp 192.168.56.102`.
-
-## 🌐 Cenário 2 — Força Bruta no DVWA (HTTP)
-
-As credenciais de teste foram identificadas inspecionando a requisição do formulário de login do DVWA (DevTools → Network), obtendo os campos `username`, `password` e `Login`, além da mensagem exibida em caso de falha (`Login failed`).
-
-**Wordlists:** [`wordlists/users_dvwa.txt`](wordlists/users_dvwa.txt) e [`wordlists/passwords_dvwa.txt`](wordlists/passwords_dvwa.txt)
-
-```bash
-medusa -h 192.168.56.102 \
-  -U wordlists/users_dvwa.txt \
-  -P wordlists/passwords_dvwa.txt \
-  -M http \
-  -m PAGE:'/dvwa/login.php' \
-  -m FORM:'username=USER&password=PASS&Login=Login' \
-  -m FAIL:'Login failed' \
-  -t 6
-```
-
-Script equivalente: [`scripts/dvwa-bruteforce.sh`](scripts/dvwa-bruteforce.sh)
-
-📸 *Evidência: `images/02-medusa-dvwa-resultado.png`*
-
-**Resultado:** login válido encontrado e confirmado diretamente na interface do DVWA.
-
-## 🪪 Cenário 3 — Password Spraying em SMB
-
-Diferente do brute force tradicional (muitas senhas por usuário), o *password spraying* testa **poucas senhas comuns contra muitos usuários**, reduzindo o risco de bloqueio de conta por tentativas excessivas.
-
-1. Enumeração de usuários válidos:
-
-```bash
-enum4linux -U 192.168.56.102
-```
-
-2. Spraying com Medusa:
-
-```bash
-medusa -h 192.168.56.102 \
-  -U wordlists/users_smb.txt \
-  -P wordlists/spray_passwords.txt \
-  -M smbnt \
-  -t 4
-```
-
-3. Validação do acesso encontrado:
-
-```bash
-smbclient -L 192.168.56.102 -U <usuario_valido>
-```
-
-Script equivalente: [`scripts/smb-spray.sh`](scripts/smb-spray.sh)
-
-📸 *Evidência: `images/03-enum4linux-usuarios.png`*, `images/04-medusa-smb-resultado.png`
-
-**Resultado:** compartilhamentos listados com sucesso após identificação de credencial válida.
-
-## 📊 Resumo dos Resultados
-
-| Cenário | Serviço | Comando-chave | Credencial encontrada |
-|---|---|---|---|
-| 1 | FTP | `medusa -M ftp` | *(preencher com o resultado real)* |
-| 2 | DVWA (HTTP) | `medusa -M http` | *(preencher com o resultado real)* |
-| 3 | SMB | `medusa -M smbnt` | *(preencher com o resultado real)* |
-
-## 🛡 Mitigações e Boas Práticas
-
-- **Políticas de senha:** exigir senhas longas, complexas e únicas; proibir senhas padrão/fracas (ex.: `123456`, `password`).
-- **Bloqueio de conta (account lockout):** travar temporariamente a conta após N tentativas falhas, mitigando força bruta e spraying.
-- **MFA (autenticação multifator):** adicionar uma segunda camada de verificação, tornando credenciais vazadas insuficientes para acesso.
-- **Redução de exposição de serviços:** desabilitar FTP anônimo/sem criptografia, preferir SFTP/FTPS; restringir SMB e portas administrativas por firewall/VPN.
-- **Rate limiting e CAPTCHA:** em aplicações web, limitar tentativas de login por IP/usuário e exigir CAPTCHA após falhas repetidas.
-- **Monitoramento e auditoria:** registrar e alertar tentativas de login falhas repetidas (SIEM/fail2ban), permitindo resposta rápida a ataques em andamento.
-- **Segmentação de rede:** isolar serviços críticos, impedindo que o comprometimento de um host facilite o movimento lateral.
-
-## 🧠 Lições Aprendidas
-
-- Senhas fracas e padrão continuam sendo o vetor de entrada mais comum em ambientes reais.
-- O *password spraying* é mais furtivo que o brute force tradicional e exige detecção baseada em padrões (muitos usuários, poucas tentativas cada).
-- Ferramentas simples como Medusa, combinadas com boa enumeração prévia (Nmap, enum4linux), são extremamente eficazes contra ambientes mal configurados.
-- Medidas básicas (lockout, MFA, rate limiting) elevam significativamente o custo de um ataque de força bruta.
-
-## 📁 Estrutura do Repositório
+## 📁 Estrutura do repositório
 
 ```
 dio-medusa-bruteforce/
 ├── README.md
-├── images/              # Capturas de tela das execuções
-├── scripts/
-│   ├── recon.sh
-│   ├── ftp-bruteforce.sh
-│   ├── dvwa-bruteforce.sh
-│   └── smb-spray.sh
+├── images/              # Capturas de tela de cada etapa
 └── wordlists/
-    ├── users.txt
-    ├── passwords.txt
-    ├── users_dvwa.txt
-    ├── passwords_dvwa.txt
-    ├── users_smb.txt
-    └── spray_passwords.txt
+    ├── users.txt        # Lista de usuários usada nos testes
+    └── pass.txt         # Lista de senhas usada nos testes
 ```
 
-## 📚 Referências
+## 🔗 Referências
 
 - [Kali Linux – Site Oficial](https://www.kali.org/)
 - [DVWA – Damn Vulnerable Web Application](http://www.dvwa.co.uk/)
@@ -208,4 +126,4 @@ dio-medusa-bruteforce/
 
 ---
 
-Projeto desenvolvido para o Bootcamp de Cibersegurança da [DIO](https://web.dio.me/).
+Projeto feito durante o bootcamp de Introdução à Cibersegurança da [DIO](https://web.dio.me/).
